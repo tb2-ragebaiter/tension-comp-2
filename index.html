@@ -4,12 +4,35 @@
 <meta charset="utf-8">
 <title>Board Comp</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="description" content="Tension Board 2 comp leaderboard. Rolls over to a fresh month on the 1st, scores from BoardLib logbook CSVs.">
+<meta name="description" content="Tension Board 2 comp: year-long leaderboard with a Chad and a Chud called every month.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
 <style>
-/* Layout: month nav up top, Chad/Chud cards, leaderboard, season totals, monthly roll call. */
+/* ============================================================================
+   DESIGN TOKENS — change the whole site's look from this block
+   ----------------------------------------------------------------------------
+   COLORS (hex values under :root, repeated inside the two dark-theme blocks):
+     --bg        page background
+     --surface   card and panel backgrounds
+     --field     inputs and list rows
+     --ink       main text
+     --muted     secondary text
+     --line      borders and dividers
+     --green     Chad cards / good accents
+     --pink      Chud cards / bad accents
+     --blue      bars and highlights
+   If you change a light color, update the same token inside the two dark
+   blocks below so both themes stay in sync.
+
+   FONTS: change the Google Fonts <link> above to swap families, then update
+   --display and --body here.
+     --display   big uppercase headings (Chad/Chud labels, h1/h2, .lbl, .tag)
+     --body      everything else
+
+   FONT SIZES — the big knobs:
+     h1, h2, h3, .monthnav .lbl, .card .who, .pts, .lb .name
+   ============================================================================ */
 :root{
   --bg:#E8EBEE; --surface:#F6F7F8; --field:#FFFFFF; --ink:#101316; --muted:#58626B; --line:#CBD1D6;
   --green:#0F8A55; --pink:#C0277A; --blue:#2A67D1; --on-accent:#FFFFFF;
@@ -44,6 +67,7 @@ h3{font-size:1.1rem;text-transform:uppercase;letter-spacing:.05em}
 button{font:inherit;cursor:pointer;color:inherit}
 :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 
+.topRight{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}
 .monthnav{display:flex;align-items:center;gap:6px}
 .monthnav .lbl{min-width:12ch;text-align:center;font-family:var(--display);font-size:1.6rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
 .monthnav .live{display:block;font-size:.65rem;letter-spacing:.14em;color:var(--green);font-weight:600;margin-top:2px}
@@ -53,11 +77,18 @@ button{font:inherit;cursor:pointer;color:inherit}
 .todayBtn{background:transparent;border:1px solid var(--line);border-radius:6px;padding:8px 12px;font-family:var(--display);font-weight:700;letter-spacing:.06em;text-transform:uppercase;font-size:.85rem;color:var(--muted)}
 .todayBtn:hover{border-color:var(--ink);color:var(--ink)}
 
-input[type=text],input[type=file]{font:inherit;font-size:16px;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-width:0}
+input[type=text],input[type=password],input[type=file]{font:inherit;font-size:16px;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-width:0}
 .ghost{background:transparent;border:1px solid var(--line);border-radius:6px;padding:8px 14px;white-space:nowrap}
 .ghost:hover{border-color:var(--ink)}
 .ghost.danger:hover{border-color:var(--pink);color:var(--pink)}
+.primary{background:var(--green);color:var(--on-accent);border:0;border-radius:8px;padding:10px 18px;font-family:var(--display);font-weight:700;font-size:1rem;letter-spacing:.06em;text-transform:uppercase;cursor:pointer}
+.primary:hover{filter:brightness(1.07)}
+.primary[disabled]{opacity:.6;cursor:wait}
 
+.crownWrap{display:flex;flex-direction:column;gap:10px}
+.crownTitle{display:flex;flex-wrap:wrap;gap:12px;align-items:baseline;justify-content:space-between}
+.crownTitle h2{margin:0}
+.crownTitle .meta{color:var(--muted);font-size:.95rem}
 .crown{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .card{border-radius:10px;padding:18px;min-width:0;display:flex;flex-direction:column;gap:4px;border:1px solid var(--line)}
 .card.chad{background:color-mix(in srgb,var(--green) 14%,var(--surface));border-color:color-mix(in srgb,var(--green) 45%,var(--line))}
@@ -67,10 +98,36 @@ input[type=text],input[type=file]{font:inherit;font-size:16px;color:var(--ink);b
 .card .who{font-family:var(--display);font-weight:700;font-size:clamp(2rem,6vw,2.8rem);line-height:1;overflow-wrap:anywhere}
 .card .sub{color:var(--muted)}
 
-.grid{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:20px;align-items:start}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px;min-width:0}
-.panel>h2{margin-bottom:12px}
+.panel>h2{margin-bottom:6px}
 .panel .hint{color:var(--muted);margin:0 0 12px;font-size:.95rem}
+
+.lb{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.lb li{display:grid;grid-template-columns:2.2rem minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.lb li:first-child{border-top:0}
+.lb li.clickable{cursor:pointer;transition:background-color .15s}
+.lb li.clickable:hover{background:color-mix(in srgb,var(--blue) 5%,transparent)}
+.lb li.clickable .name{color:var(--blue);text-decoration:underline;text-decoration-color:transparent;text-underline-offset:3px;transition:text-decoration-color .15s}
+.lb li.clickable:hover .name{text-decoration-color:currentColor}
+.rank{font-family:var(--display);font-weight:700;font-size:1.6rem;color:var(--muted);text-align:center}
+.lb .name{font-weight:600;font-size:1.1rem;display:flex;gap:8px;align-items:center;flex-wrap:wrap;overflow-wrap:anywhere}
+.lb .meta{color:var(--muted);font-size:.9rem}
+.bar{height:6px;border-radius:3px;background:var(--line);margin-top:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--blue);border-radius:3px}
+.titles{display:flex;gap:4px;align-items:center;color:var(--muted);font-size:.9rem;text-align:right}
+.titles b{color:var(--ink);font-weight:600}
+.titles .t{display:inline-flex;align-items:center;gap:2px;padding:2px 6px;border-radius:5px;background:var(--bg);border:1px solid var(--line);white-space:nowrap}
+.titles .t.g{color:var(--green);border-color:color-mix(in srgb,var(--green) 45%,var(--line))}
+.titles .t.p{color:var(--pink);border-color:color-mix(in srgb,var(--pink) 45%,var(--line))}
+.pts{font-family:var(--display);font-weight:700;font-size:1.9rem;line-height:1;text-align:right}
+.pts small{font-size:.75rem;color:var(--muted);letter-spacing:.08em;margin-left:3px}
+.empty{color:var(--muted);padding:12px 0}
+
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:8px 10px;border-top:1px solid var(--line);white-space:nowrap}
+th{font-size:.75rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:600;border-top:0}
+td.r,th.r{text-align:right}
 
 .drop{border:2px dashed var(--line);border-radius:10px;padding:18px;text-align:center;color:var(--muted);transition:border-color .15s}
 .drop.hot{border-color:var(--green);color:var(--ink);background:color-mix(in srgb,var(--green) 6%,var(--surface))}
@@ -87,28 +144,6 @@ input[type=text],input[type=file]{font:inherit;font-size:16px;color:var(--ink);b
 .climbers li .x[disabled]{opacity:0;pointer-events:none}
 #msg{margin:8px 0 0;min-height:1.4em;font-size:.95rem}
 #msg.err{color:var(--pink)} #msg.ok{color:var(--green)}
-
-.lb{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
-.lb li{display:grid;grid-template-columns:2.2rem minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
-.lb li:first-child{border-top:0}
-.rank{font-family:var(--display);font-weight:700;font-size:1.6rem;color:var(--muted);text-align:center}
-.lb .name{font-weight:600;font-size:1.05rem;display:flex;gap:8px;align-items:center;flex-wrap:wrap;overflow-wrap:anywhere}
-.lb .meta{color:var(--muted);font-size:.9rem}
-.bar{height:6px;border-radius:3px;background:var(--line);margin-top:6px;overflow:hidden}
-.bar i{display:block;height:100%;background:var(--blue);border-radius:3px}
-.chad-row .bar i{background:var(--green)} .chud-row .bar i{background:var(--pink)}
-.pts{font-family:var(--display);font-weight:700;font-size:1.8rem;line-height:1;text-align:right}
-.pts small{font-size:.75rem;color:var(--muted);letter-spacing:.08em;margin-left:3px}
-.pill{font-family:var(--display);font-weight:700;letter-spacing:.12em;font-size:.78rem;text-transform:uppercase;padding:1px 8px;border-radius:99px;border:1px solid currentColor}
-.pill.g{color:var(--green)} .pill.p{color:var(--pink)}
-.empty{color:var(--muted);padding:12px 0}
-
-.scroll{overflow-x:auto}
-table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
-th,td{text-align:left;padding:8px 10px;border-top:1px solid var(--line);white-space:nowrap}
-th{font-size:.75rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:600;border-top:0}
-td.r,th.r{text-align:right}
-
 .foot{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 
 details.panel>summary{cursor:pointer;font-family:var(--display);font-weight:700;font-size:1.5rem;text-transform:uppercase;letter-spacing:.04em;list-style:none}
@@ -118,9 +153,35 @@ details.panel[open]>summary::after{content:" ▾"}
 details.panel[open]>summary{margin-bottom:12px}
 
 .banner{border:1px solid color-mix(in srgb,var(--blue) 45%,var(--line));background:color-mix(in srgb,var(--blue) 6%,var(--surface));color:var(--ink);padding:12px 14px;border-radius:8px}
-.banner b{color:var(--blue)}
 
-@media (max-width:860px){.grid{grid-template-columns:1fr}}
+.modal{position:fixed;inset:0;z-index:100;display:flex;align-items:flex-start;justify-content:center;padding:max(32px,env(safe-area-inset-top,0px)) 16px max(32px,env(safe-area-inset-bottom,0px));overflow-y:auto}
+.modal[hidden]{display:none}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);cursor:pointer}
+.modal-card{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:12px;max-width:720px;width:100%;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,.25);margin:auto}
+.modal-close{position:absolute;top:12px;right:12px;background:transparent;border:0;color:var(--muted);font-size:1.4rem;cursor:pointer;padding:6px 10px;border-radius:6px;font-family:var(--body)}
+.modal-close:hover{color:var(--ink);background:var(--bg)}
+.modal-title{font-family:var(--display);font-weight:700;font-size:clamp(1.8rem,5vw,2.4rem);text-transform:uppercase;letter-spacing:.02em;margin:0 0 4px;padding-right:40px}
+.modal-sub{color:var(--muted);margin:0 0 16px;font-size:.95rem}
+.modal-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 20px}
+.modal-stat{background:var(--field);border:1px solid var(--line);border-radius:8px;padding:12px;min-width:0}
+.modal-stat .lab{font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.modal-stat .val{font-family:var(--display);font-weight:700;font-size:1.5rem;line-height:1.1;overflow-wrap:anywhere}
+.modal-section{margin-top:18px}
+.modal-section h3{margin:0 0 10px}
+.chart{width:100%;height:200px;display:block;overflow:visible}
+.chart .bar{fill:var(--blue);transition:fill .15s}
+.chart .bar.chad{fill:var(--green)}
+.chart .bar.chud{fill:var(--pink)}
+.chart .label,.chart .val{fill:var(--muted);font-family:var(--body);font-size:11px}
+.chart .val{fill:var(--ink);font-weight:600;font-size:10px}
+.chart .axis{stroke:var(--line);stroke-width:1}
+.recent{list-style:none;margin:0;padding:0}
+.recent li{padding:10px 0;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.recent li:first-child{border-top:0}
+.recent .cn{font-weight:600;overflow-wrap:anywhere}
+.recent .mm{color:var(--muted);font-size:.88rem;margin-top:2px}
+
+@media (max-width:620px){.modal-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.lb li{grid-template-columns:2rem minmax(0,1fr) auto;row-gap:4px}.titles{grid-column:2/-1;justify-content:flex-start}}
 @media (max-width:520px){.crown{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -129,60 +190,61 @@ details.panel[open]>summary{margin-bottom:12px}
 <div class="wrap">
   <header class="top">
     <div>
-      <p class="eyebrow">Tension Board 2 · 2027 Comp</p>
+      <p class="eyebrow">Tension Board 2 · <span id="seasonLabel">2027 season</span></p>
       <h1>Board Comp</h1>
     </div>
-    <div class="monthnav">
-      <button class="icon" id="prev" type="button" aria-label="Previous month">&lsaquo;</button>
-      <div>
-        <div class="lbl" id="mlabel"></div>
-        <div class="live" id="liveFlag" hidden>Live · this month</div>
+    <div class="topRight">
+      <button class="primary" id="pullBtn" type="button" hidden>Pull my logbook</button>
+      <div class="monthnav">
+        <button class="icon" id="prev" type="button" aria-label="Previous month">&lsaquo;</button>
+        <div>
+          <div class="lbl" id="mlabel"></div>
+          <div class="live" id="liveFlag" hidden>Live · this month</div>
+        </div>
+        <button class="icon" id="next" type="button" aria-label="Next month">&rsaquo;</button>
+        <button class="todayBtn" id="today" type="button">Today</button>
       </div>
-      <button class="icon" id="next" type="button" aria-label="Next month">&rsaquo;</button>
-      <button class="todayBtn" id="today" type="button">Today</button>
     </div>
   </header>
 
   <div id="seasonBanner" hidden class="banner"></div>
 
-  <section class="crown" id="crown" aria-label="Chad and Chud this month"></section>
-
-  <div class="grid">
-    <section class="panel">
-      <h2>Climbers</h2>
-      <p class="hint" id="climbersHint">Drop one BoardLib CSV per climber, or let the site read them from the <code>data/</code> folder of this repo.</p>
-      <div class="drop" id="drop">
-        <p>Drag CSVs here, or <label class="browse" for="file">browse files<input type="file" id="file" accept=".csv" multiple hidden></label>.</p>
-        <p style="font-size:.85rem;margin:0">See the README for how to pull from Tension on your Mac.</p>
-      </div>
-      <ul class="climbers" id="climbers"></ul>
-      <p id="msg" role="status"></p>
-      <div class="foot">
-        <button class="ghost" id="exportBtn" type="button">Export backup</button>
-        <button class="ghost" id="importBtn" type="button">Import backup</button>
-        <input type="file" id="importFile" accept=".json" hidden>
-        <button class="ghost danger" id="resetBtn" type="button">Clear local</button>
-      </div>
-    </section>
-
-    <section class="panel">
-      <h2 id="lbHead">Leaderboard</h2>
-      <p class="hint" id="lbhint"></p>
-      <div id="board"></div>
-    </section>
-  </div>
+  <section class="panel crownWrap" aria-label="Chad and Chud of the month">
+    <div class="crownTitle">
+      <h2 id="crownTitle">Chad &amp; Chud</h2>
+      <div class="meta" id="crownMeta"></div>
+    </div>
+    <div class="crown" id="crown"></div>
+  </section>
 
   <section class="panel">
-    <h2>Season totals · 2027</h2>
-    <p class="hint">Points add up across every comp month from January 2027 onward. Chad count and Chud count track titles claimed.</p>
-    <div class="scroll" id="season"></div>
+    <h2 id="yearHead">Yearly leaderboard</h2>
+    <p class="hint" id="yearHint"></p>
+    <div id="year"></div>
   </section>
 
   <section class="panel">
     <h2>Monthly roll call</h2>
-    <p class="hint">Every month of the 2027 comp with sends logged.</p>
+    <p class="hint">Every month with sends logged. (Scroll sideways on a phone.)</p>
     <div class="scroll" id="hof"></div>
   </section>
+
+  <details class="panel">
+    <summary>Manage climbers</summary>
+    <p class="hint" style="margin-top:12px">Drop one BoardLib CSV per climber, or push CSVs to <code>data/</code> in the repo and the site reads them automatically. Local drops only live in this browser.</p>
+    <div class="drop" id="drop">
+      <p>Drag CSVs here, or <label class="browse" for="file">browse files<input type="file" id="file" accept=".csv" multiple hidden></label>.</p>
+      <p style="font-size:.85rem;margin:0">Needs a BoardLib Tension export.</p>
+    </div>
+    <ul class="climbers" id="climbers"></ul>
+    <p id="msg" role="status"></p>
+    <div class="foot">
+      <button class="ghost" id="exportBtn" type="button">Export backup</button>
+      <button class="ghost" id="importBtn" type="button">Import backup</button>
+      <input type="file" id="importFile" accept=".json" hidden>
+      <button class="ghost danger" id="resetBtn" type="button">Clear local</button>
+    </div>
+  </details>
 
   <details class="panel">
     <summary>How scoring works</summary>
@@ -190,12 +252,62 @@ details.panel[open]>summary{margin-bottom:12px}
   </details>
 </div>
 
+<div id="modal" class="modal" hidden>
+  <div class="modal-bg" id="modalBg"></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalName">
+    <button class="modal-close" id="modalClose" type="button" aria-label="Close">✕</button>
+    <h2 id="modalName" class="modal-title"></h2>
+    <p class="modal-sub" id="modalSub"></p>
+    <div id="modalBody"></div>
+  </div>
+</div>
+
+<div id="pullModal" class="modal" hidden>
+  <div class="modal-bg" id="pullBg"></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="pullTitle" style="max-width:480px">
+    <button class="modal-close" id="pullClose" type="button" aria-label="Close">✕</button>
+    <h2 id="pullTitle" class="modal-title">Pull my logbook</h2>
+    <p class="modal-sub">Enter your Tension credentials. They never get saved anywhere — the Worker uses them once and discards them.</p>
+    <form id="pullForm" autocomplete="off">
+      <fieldset style="border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:12px" id="pullFields">
+        <label style="display:flex;flex-direction:column;gap:4px">
+          <span style="font-size:.78rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:600">Display name</span>
+          <input type="text" id="pullName" required maxlength="40" placeholder="Ben Ryan">
+        </label>
+        <label style="display:flex;flex-direction:column;gap:4px">
+          <span style="font-size:.78rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:600">Tension username or email</span>
+          <input type="text" id="pullUser" required maxlength="80" autocomplete="username">
+        </label>
+        <label style="display:flex;flex-direction:column;gap:4px">
+          <span style="font-size:.78rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:600">Tension password</span>
+          <input type="password" id="pullPass" required maxlength="200" autocomplete="current-password">
+        </label>
+        <button class="primary" type="submit" id="pullSubmit">Pull logbook</button>
+        <p id="pullMsg" role="status" style="margin:0;min-height:1.4em;font-size:.95rem"></p>
+      </fieldset>
+    </form>
+  </div>
+</div>
+
 <script>
 (function(){
   // ---------- Config ----------
-  var COMP_START = "2027-01"; // The comp starts this month. Change if you want.
+  var COMP_START = "2027-01"; // When the comp year begins.
+  // Cloudflare Worker URL that pulls Tension logbooks. Leave as "" to hide
+  // the "Pull my logbook" button.
+  var WORKER_URL = "https://tension-pull.chadchud.workers.dev";
 
-  // ---------- Scoring ----------
+  // ========================================================================
+  // SCORING RULES
+  // ------------------------------------------------------------------------
+  // Each (climb name, angle) has two slots: mirror and non-mirror.
+  //   1st slot filled in-season: full points
+  //   2nd slot (the other side): 90%
+  //   Any later send on an already-filled slot: 0 (repeat)
+  // Benchmarks multiply by 1.25 on top of whichever state applies.
+  // Pre-season sends don't fill a slot, so climbs you did before Jan 1, 2027
+  // don't lock you out of full points this year.
+  // ========================================================================
   var GRADES=[["4","V0",1],["5","V1",2],["5+","V2",3],["6a","V3",5],["6a+","V3",7],["6b","V4",10],["6b+","V4",14],["6c","V5",20],["6c+","V5",28],["7a","V6",40],["7a+","V7",56],["7b","V8",80],["7b+","V8",110],["7c","V9",150],["7c+","V10",210],["8a","V11",290],["8a+","V12",400],["8b","V13",550]];
   var CLASSIC=1.25, MIRROR=0.9;
   var PTS={},VOF={},IDX={};
@@ -207,12 +319,25 @@ details.panel[open]>summary{margin-bottom:12px}
             "7a":"7a","7a+":"7a+","7b":"7b","7b+":"7b+","7c":"7c","7c+":"7c+",
             "8a":"8a","8a+":"8a+","8b":"8b"};
 
-  function pointsFor(r, priorOrigDay){
-    if(r.r) return 0;
-    var p = PTS[r.g] || 0;
-    if(r.c) p *= CLASSIC;
-    if(r.m && priorOrigDay && priorOrigDay < r.d) p *= MIRROR;
+  function slotKey(r,mirror){return r.n+"|"+r.a+"|"+(mirror?"1":"0");}
+  function pointsFor(r){
+    if(r.sr) return 0;
+    var p=PTS[r.g]||0;
+    if(r.c) p*=CLASSIC;
+    if(r.md) p*=MIRROR;
     return p;
+  }
+  function tagSends(rowsFull,startDate){
+    var sorted=rowsFull.slice().sort(function(a,b){return (a.d+a.t).localeCompare(b.d+b.t);});
+    var filled={};
+    return sorted.map(function(r){
+      var tagged=Object.assign({},r,{sr:false,md:false});
+      if(startDate && r.d < startDate){ tagged.sr=r.r; return tagged; }
+      var self=slotKey(r,r.m), other=slotKey(r,!r.m);
+      if(filled[self]){ tagged.sr=true; }
+      else { tagged.md=!!filled[other]; filled[self]=true; }
+      return tagged;
+    });
   }
 
   // ---------- State / storage ----------
@@ -220,7 +345,6 @@ details.panel[open]>summary{margin-bottom:12px}
   var state = { localClimbers: {} };
   try{ var raw = localStorage.getItem(KEY); if(raw) state = Object.assign(state, JSON.parse(raw)); }catch(e){}
   function save(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} }
-  // repoClimbers live only in memory; they come from data/manifest.json on every load.
   var repoClimbers = {};
 
   // ---------- Helpers ----------
@@ -247,14 +371,8 @@ details.panel[open]>summary{margin-bottom:12px}
     s = (s||"").replace(/\.csv$/i,"").replace(/_sends$/,"").replace(/[_\-]+/g," ").trim();
     return s.split(" ").filter(Boolean).map(function(w){return w[0].toUpperCase()+w.slice(1);}).join(" ") || "Unnamed";
   }
-  function todayYM(){
-    var d = new Date();
-    return d.getFullYear() + "-" + pad(d.getMonth()+1);
-  }
-  function monthName(ym){
-    var p = ym.split("-");
-    return new Date(Number(p[0]), Number(p[1])-1, 1).toLocaleString("en-US",{month:"long", year:"numeric"});
-  }
+  function todayYM(){ var d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth()+1); }
+  function monthName(ym){ var p = ym.split("-"); return new Date(Number(p[0]), Number(p[1])-1, 1).toLocaleString("en-US",{month:"long",year:"numeric"}); }
   function monthRange(fromYM, toYM){
     var out = [];
     var y = Number(fromYM.slice(0,4)), m = Number(fromYM.slice(5,7));
@@ -266,13 +384,15 @@ details.panel[open]>summary{margin-bottom:12px}
     }
     return out;
   }
-  function hardest(list){
-    var b = null;
-    list.forEach(function(r){ if(!r.r && (b===null || IDX[r.g] > IDX[b])) b = r.g; });
-    return b;
+  function seasonBounds(){
+    var now = todayYM();
+    var isComp = now >= COMP_START;
+    var year = Number(now.slice(0,4));
+    var startYM = isComp ? COMP_START : (year + "-01");
+    return { start: startYM, end: now, year: year, isComp: isComp };
   }
+  function seasonStartDate(){ var sb = seasonBounds(); return sb.isComp ? (COMP_START + "-01") : null; }
 
-  // ---------- Month cursor ----------
   var cur = todayYM();
   function stepMonth(delta){
     var y = Number(cur.slice(0,4)), m = Number(cur.slice(5,7)) + delta;
@@ -282,19 +402,15 @@ details.panel[open]>summary{margin-bottom:12px}
     render();
   }
 
-  // ---------- CSV parsing ----------
-  // Minimal RFC 4180 parser. Handles quoted fields with commas / embedded
-  // newlines, and doubled-up "" inside quoted strings.
+  // ---------- CSV parsing (RFC 4180) ----------
   function parseCSVText(text){
     var rows = [], row = [], field = "", inQuotes = false;
     if(text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
     for(var i = 0; i < text.length; i++){
       var ch = text[i];
       if(inQuotes){
-        if(ch === '"'){
-          if(text[i+1] === '"'){ field += '"'; i++; }
-          else inQuotes = false;
-        }else field += ch;
+        if(ch === '"'){ if(text[i+1] === '"'){ field += '"'; i++; } else inQuotes = false; }
+        else field += ch;
       }else{
         if(ch === '"') inQuotes = true;
         else if(ch === ','){ row.push(field); field = ""; }
@@ -376,7 +492,6 @@ details.panel[open]>summary{margin-bottom:12px}
   }
   function say(t, kind){ var m = $("#msg"); m.textContent = t || ""; m.className = kind || ""; }
 
-  // ---------- Auto-load from data/ ----------
   async function loadManifest(){
     try{
       var res = await fetch("data/manifest.json?t=" + Date.now(), {cache:"no-store"});
@@ -393,40 +508,168 @@ details.panel[open]>summary{margin-bottom:12px}
           var rows = parseCSVText(txt);
           var norm = normalizeRows(rows);
           if(!norm.length) continue;
-          repoClimbers[entry.name.toLowerCase()] = {
-            name: entry.name,
-            rows: norm,
-            file: entry.file,
-          };
-        }catch(e){ /* skip failed CSV */ }
+          repoClimbers[entry.name.toLowerCase()] = { name: entry.name, rows: norm, file: entry.file };
+        }catch(e){}
       }
       render();
-    }catch(e){ /* no manifest, that's fine */ }
+    }catch(e){}
   }
 
-  // ---------- Climber views ----------
+  // ---------- Score helpers ----------
   function climberList(){
-    // Repo takes precedence if names collide; otherwise merge both.
     var out = {}, k;
     for(k in state.localClimbers) out[k] = Object.assign({}, state.localClimbers[k], {source:"local"});
     for(k in repoClimbers)        out[k] = Object.assign({}, repoClimbers[k],        {source:"repo"});
     return Object.values(out);
   }
-  function scoreRowsForMonth(rowsFull, ym){
-    var window = rowsFull.filter(function(r){ return r.d.slice(0,7) === ym; });
-    var origDay = {};
-    rowsFull.forEach(function(r){ if(!r.m && !r.r && origDay[r.n] == null) origDay[r.n] = r.d; });
-    var total = 0, first = 0;
-    window.forEach(function(r){ if(!r.r) first++; total += pointsFor(r, origDay[r.n]); });
-    return { total: total, sends: window.length, first: first, hard: hardest(window) };
+  function hardest(list){
+    var b = null;
+    list.forEach(function(r){ var rep = ('sr' in r) ? r.sr : r.r; if(!rep && (b===null || IDX[r.g] > IDX[b])) b = r.g; });
+    return b;
+  }
+  function scoreMonth(rowsFull, ym){
+    var tagged = tagSends(rowsFull, seasonStartDate());
+    var window = tagged.filter(function(r){ return r.d.slice(0,7) === ym; });
+    var total = 0, first = 0, hard = null;
+    window.forEach(function(r){
+      if(!r.sr) first++;
+      total += pointsFor(r);
+      if(!r.sr && (hard === null || IDX[r.g] > IDX[hard])) hard = r.g;
+    });
+    return { total: total, sends: window.length, first: first, hard: hard };
+  }
+  function rankedForMonth(ym){
+    return climberList().map(function(c){
+      var s = scoreMonth(c.rows, ym);
+      return { name: c.name, total: s.total, sends: s.sends, first: s.first, hard: s.hard };
+    }).sort(function(a,b){ return (b.total-a.total) || (b.sends-a.sends) || a.name.localeCompare(b.name); });
+  }
+  function callsForMonth(ym){
+    var ranked = rankedForMonth(ym);
+    var hasSends = ranked.some(function(x){return x.sends > 0;});
+    if(!hasSends) return { chad: [], chud: [], ranked: ranked };
+    var max = ranked[0].total, min = ranked[ranked.length-1].total;
+    var chad = max > 0 ? ranked.filter(function(x){return x.total === max;}) : [];
+    var chud = (ranked.length >= 2 && min < max) ? ranked.filter(function(x){return x.total === min;}) : [];
+    return { chad: chad, chud: chud, ranked: ranked };
   }
 
   // ---------- Render ----------
+  function renderNav(){ $("#mlabel").textContent = monthName(cur); $("#liveFlag").hidden = (cur !== todayYM()); }
+  function renderBanner(){
+    var b = $("#seasonBanner");
+    var sb = seasonBounds();
+    $("#seasonLabel").textContent = sb.year + " season" + (sb.isComp ? "" : " · preseason");
+    if(!sb.isComp){
+      b.textContent = "Preseason — the 2027 comp opens " + monthName(COMP_START) + ". The leaderboard below uses " + sb.year + " sends; monthly titles don't count toward 2027 yet.";
+      b.hidden = false;
+    } else b.hidden = true;
+  }
+  function renderCrown(){
+    var box = clear($("#crown"));
+    var call = callsForMonth(cur);
+    var live = cur === todayYM();
+    $("#crownTitle").textContent = monthName(cur) + " · Chad & Chud";
+    $("#crownMeta").textContent = live ? "running total this month" : "final for the month";
+    box.append(crownCard("chad","Chad", call.chad));
+    box.append(crownCard("chud","Chud", call.chud));
+  }
+  function crownCard(kind, label, list){
+    var card = h("div",{class:"card "+kind}, h("div",{class:"tag"}, label));
+    if(!list.length){
+      card.append(h("div",{class:"who"}, "—"));
+      card.append(h("div",{class:"sub"}, kind === "chad" ? "No sends this month" : "Needs two different scores to call"));
+    }else{
+      card.append(h("div",{class:"who"}, list.map(function(x){return x.name;}).join(" & ")));
+      card.append(h("div",{class:"sub num"}, r1(list[0].total) + " pts · " + list[0].sends + " send" + (list[0].sends===1?"":"s") + (list.length>1?" each (tie)":"")));
+    }
+    return card;
+  }
+  function renderYearBoard(){
+    var el = clear($("#year"));
+    var sb = seasonBounds();
+    $("#yearHead").textContent = sb.year + " standings" + (sb.isComp ? "" : " · preseason test");
+    var list = climberList();
+    if(!list.length){
+      $("#yearHint").textContent = "";
+      el.append(h("p",{class:"empty"},"No climbers yet. Click Pull my logbook to add yours."));
+      return;
+    }
+    var months = monthRange(sb.start, sb.end);
+    var tots = {};
+    list.forEach(function(c){ tots[c.name] = { name:c.name, pts:0, sends:0, first:0, chad:0, chud:0, hard:null }; });
+    months.forEach(function(ym){
+      var call = callsForMonth(ym);
+      if(!call.ranked.some(function(x){return x.sends > 0;})) return;
+      call.ranked.forEach(function(x){
+        var t = tots[x.name]; if(!t) return;
+        t.pts += x.total; t.sends += x.sends; t.first += x.first;
+        if(x.hard && (t.hard===null || IDX[x.hard] > IDX[t.hard])) t.hard = x.hard;
+      });
+      call.chad.forEach(function(x){ if(tots[x.name]) tots[x.name].chad++; });
+      call.chud.forEach(function(x){ if(tots[x.name]) tots[x.name].chud++; });
+    });
+    var rows = Object.values(tots).sort(function(a,b){ return (b.pts-a.pts) || (b.sends-a.sends) || a.name.localeCompare(b.name); });
+    var hasAny = rows.some(function(r){return r.sends > 0;});
+    if(!hasAny){
+      $("#yearHint").textContent = "";
+      el.append(h("p",{class:"empty"}, sb.isComp ? "No comp sends logged yet. First Chad gets called " + monthName(sb.start) + "." : "No sends logged for " + sb.year + " yet."));
+      return;
+    }
+    var maxPts = rows[0].pts;
+    $("#yearHint").textContent = "Points from every month of " + sb.year + ", " + monthName(sb.start).split(" ")[0] + " through " + monthName(sb.end).split(" ")[0] + ".";
+    var ul = h("ul",{class:"lb"});
+    rows.forEach(function(x, i){
+      var pct = maxPts > 0 ? Math.max(2, x.pts/maxPts*100) : 0;
+      var meta = x.sends + " send" + (x.sends===1?"":"s") + (x.hard ? " · hardest " + gl(x.hard) : "");
+      var titles = h("div",{class:"titles num"},
+        x.chad ? h("span",{class:"t g", title:"Chad titles"}, "👑 ", h("b",null,x.chad)) : null,
+        x.chud ? h("span",{class:"t p", title:"Chud titles"}, "🐌 ", h("b",null,x.chud)) : null
+      );
+      var clickName = x.name;
+      ul.append(h("li",{class:"clickable",tabindex:"0",role:"button","aria-label":"Open "+x.name+"'s detail",
+          onclick:function(){ openClimberDetail(clickName); },
+          onkeydown:function(e){ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); openClimberDetail(clickName); } }},
+        h("div",{class:"rank num"}, i+1),
+        h("div", null,
+          h("div",{class:"name"}, x.name),
+          h("div",{class:"meta"}, meta),
+          h("div",{class:"bar"}, h("i",{style:"width:"+pct+"%"}))),
+        titles,
+        h("div",{class:"pts num"}, r1(x.pts), h("small", null, "PTS"))));
+    });
+    el.append(ul);
+  }
+  function renderHof(){
+    var el = clear($("#hof"));
+    var list = climberList();
+    if(!list.length){ el.append(h("p",{class:"empty"},"No climbers yet.")); return; }
+    var sb = seasonBounds();
+    var months = monthRange(sb.start, sb.end);
+    var tb = h("tbody");
+    var any = false;
+    months.slice().reverse().forEach(function(ym){
+      var call = callsForMonth(ym);
+      var hasSends = call.ranked.some(function(x){return x.sends > 0;});
+      if(!hasSends) return;
+      any = true;
+      var liveChip = ym === todayYM() ? " (live)" : "";
+      tb.append(h("tr", null,
+        h("td", null, monthName(ym) + liveChip),
+        h("td", null, call.chad.length ? call.chad.map(function(x){return x.name+" · "+r1(x.total);}).join(" / ") : "—"),
+        h("td", null, call.chud.length ? call.chud.map(function(x){return x.name+" · "+r1(x.total);}).join(" / ") : "—"),
+        h("td",{class:"r num"}, call.ranked.reduce(function(a,b){return a+b.sends;}, 0))));
+    });
+    if(!any){ el.append(h("p",{class:"empty"},"No sends yet.")); return; }
+    el.append(h("table", null,
+      h("thead", null, h("tr", null, h("th",null,"Month"), h("th",null,"Chad"), h("th",null,"Chud"), h("th",{class:"r"},"Sends"))),
+      tb));
+  }
   function renderClimbers(){
     var ul = clear($("#climbers"));
     var list = climberList();
     if(!list.length){
-      ul.append(h("li",{style:"color:var(--muted);justify-content:center;border-style:dashed"},"No climbers yet. Drop a CSV or push one to data/."));
+      ul.append(h("li",{style:"color:var(--muted);justify-content:center;border-style:dashed"},"No climbers yet."));
       return;
     }
     list.sort(function(a,b){ return a.name.localeCompare(b.name); });
@@ -452,197 +695,187 @@ details.panel[open]>summary{margin-bottom:12px}
       ul.append(h("li", null, input, meta, src, x));
     });
   }
-  function rankedForMonth(ym){
-    return climberList().map(function(c){
-      var s = scoreRowsForMonth(c.rows, ym);
-      return { name: c.name, total: s.total, sends: s.sends, first: s.first, hard: s.hard, source: c.source };
-    }).sort(function(a,b){ return (b.total-a.total) || (b.sends-a.sends) || a.name.localeCompare(b.name); });
-  }
-  function renderCrown(ranked){
-    var box = clear($("#crown"));
-    var hasSends = ranked.some(function(x){return x.sends > 0;});
-    var max = ranked.length ? ranked[0].total : 0;
-    var min = ranked.length ? ranked[ranked.length-1].total : 0;
-    var chad = (hasSends && max > 0) ? ranked.filter(function(x){return x.total === max;}) : [];
-    var chud = (ranked.length >= 2 && min < max && hasSends) ? ranked.filter(function(x){return x.total === min;}) : [];
-    box.append(crownCard("chad","Chad",chad));
-    box.append(crownCard("chud","Chud",chud));
-  }
-  function crownCard(kind, label, list){
-    var card = h("div",{class:"card "+kind}, h("div",{class:"tag"}, label));
-    if(!list.length){
-      card.append(h("div",{class:"who"}, "—"));
-      card.append(h("div",{class:"sub"}, kind === "chad" ? "No sends yet" : "Needs at least two scores to call a Chud"));
-    }else{
-      card.append(h("div",{class:"who"}, list.map(function(x){return x.name;}).join(" & ")));
-      card.append(h("div",{class:"sub num"}, r1(list[0].total) + " pts · " + list[0].sends + " send" + (list[0].sends===1?"":"s") + (list.length>1?" each (tie)":"")));
-    }
-    return card;
-  }
-  function renderBoard(ranked){
-    var el = clear($("#board"));
-    var hint = $("#lbhint");
-    $("#lbHead").textContent = "Leaderboard · " + monthName(cur);
-    if(!ranked.length){ hint.textContent = ""; el.append(h("p",{class:"empty"},"Add climbers to see the board.")); return; }
-    var max = ranked[0].total, min = ranked[ranked.length-1].total;
-    var hasSends = ranked.some(function(x){return x.sends > 0;});
-    hint.textContent = hasSends ? ("Points for " + monthName(cur) + ".") : ("No sends logged in " + monthName(cur) + " yet.");
-    var chadSet = {}, chudSet = {};
-    if(hasSends && max > 0) ranked.filter(function(x){return x.total===max;}).forEach(function(x){ chadSet[x.name]=1; });
-    if(ranked.length>=2 && min<max && hasSends) ranked.filter(function(x){return x.total===min;}).forEach(function(x){ chudSet[x.name]=1; });
-    var ul = h("ul",{class:"lb"});
-    ranked.forEach(function(x, i){
-      var cls = chadSet[x.name] ? "chad-row" : (chudSet[x.name] ? "chud-row" : "");
-      var pct = max > 0 ? Math.max(2, x.total/max*100) : 0;
-      var meta = x.sends ? (x.sends + " send" + (x.sends===1?"":"s") + (x.first !== x.sends ? " · " + x.first + " first" : "") + (x.hard ? " · hardest " + gl(x.hard) : "")) : "No sends this month";
-      ul.append(h("li",{class:cls},
-        h("div",{class:"rank num"}, i+1),
-        h("div", null,
-          h("div",{class:"name"}, x.name,
-            chadSet[x.name] ? h("span",{class:"pill g"},"Chad") : null,
-            chudSet[x.name] ? h("span",{class:"pill p"},"Chud") : null),
-          h("div",{class:"meta"}, meta),
-          h("div",{class:"bar"}, h("i",{style:"width:"+pct+"%"}))),
-        h("div",{class:"pts num"}, r1(x.total), h("small", null, "PTS"))));
-    });
-    el.append(ul);
-  }
-  function renderSeason(){
-    var el = clear($("#season"));
-    var list = climberList();
-    if(!list.length){ el.append(h("p",{class:"empty"},"No climbers yet.")); return; }
-    var now = todayYM();
-    if(now < COMP_START){
-      el.append(h("p",{class:"empty"},"Season opens " + monthName(COMP_START) + ". Preseason sends don't count."));
-      return;
-    }
-    var months = monthRange(COMP_START, now);
-    var tots = {};
-    list.forEach(function(c){ tots[c.name] = { name:c.name, pts:0, sends:0, first:0, chad:0, chud:0, hard:null, source:c.source }; });
-    months.forEach(function(ym){
-      var ranked = rankedForMonth(ym);
-      var hasSends = ranked.some(function(x){return x.sends > 0;});
-      if(!hasSends) return;
-      var max = ranked[0].total, min = ranked[ranked.length-1].total;
-      ranked.forEach(function(x){
-        var t = tots[x.name];
-        if(!t) return;
-        t.pts += x.total; t.sends += x.sends; t.first += x.first;
-        if(x.hard && (t.hard===null || IDX[x.hard] > IDX[t.hard])) t.hard = x.hard;
-      });
-      if(max > 0) ranked.filter(function(x){return x.total===max;}).forEach(function(x){ if(tots[x.name]) tots[x.name].chad++; });
-      if(ranked.length>=2 && min<max) ranked.filter(function(x){return x.total===min;}).forEach(function(x){ if(tots[x.name]) tots[x.name].chud++; });
-    });
-    var rows = Object.values(tots).sort(function(a,b){ return (b.pts-a.pts) || (b.sends-a.sends) || a.name.localeCompare(b.name); });
-    var tb = h("tbody");
-    rows.forEach(function(t, i){
-      tb.append(h("tr", null,
-        h("td", null, i+1),
-        h("td", null, t.name),
-        h("td",{class:"r"}, r1(t.pts)),
-        h("td",{class:"r"}, t.sends),
-        h("td", null, t.hard ? gl(t.hard) : "—"),
-        h("td",{class:"r"}, t.chad || "–"),
-        h("td",{class:"r"}, t.chud || "–")));
-    });
-    el.append(h("table", null,
-      h("thead", null, h("tr", null,
-        h("th", null, "#"), h("th", null, "Climber"),
-        h("th",{class:"r"}, "Pts"), h("th",{class:"r"}, "Sends"),
-        h("th", null, "Hardest"),
-        h("th",{class:"r"}, "Chad"), h("th",{class:"r"}, "Chud")
-      )), tb));
-  }
-  function renderHof(){
-    var el = clear($("#hof"));
-    var list = climberList();
-    if(!list.length){ el.append(h("p",{class:"empty"},"No climbers yet.")); return; }
-    var now = todayYM();
-    var startYM = now < COMP_START ? COMP_START : COMP_START;
-    var months = monthRange(startYM, now);
-    var any = months.some(function(ym){ return rankedForMonth(ym).some(function(x){return x.sends>0;}); });
-    if(!any){
-      el.append(h("p",{class:"empty"},"No comp sends logged yet. First Chad gets called " + monthName(startYM) + "."));
-      return;
-    }
-    var tb = h("tbody");
-    months.slice().reverse().forEach(function(ym){
-      var ranked = rankedForMonth(ym);
-      var hasSends = ranked.some(function(x){return x.sends > 0;});
-      if(!hasSends) return;
-      var max = ranked[0].total, min = ranked[ranked.length-1].total;
-      var chad = max > 0 ? ranked.filter(function(x){return x.total===max;}) : [];
-      var chud = (ranked.length>=2 && min<max) ? ranked.filter(function(x){return x.total===min;}) : [];
-      var liveChip = ym === now ? " (live)" : "";
-      tb.append(h("tr", null,
-        h("td", null, monthName(ym) + liveChip),
-        h("td", null, chad.length ? chad.map(function(x){return x.name+" · "+r1(x.total);}).join(" / ") : "—"),
-        h("td", null, chud.length ? chud.map(function(x){return x.name+" · "+r1(x.total);}).join(" / ") : "—")));
-    });
-    el.append(h("table", null, h("thead", null, h("tr", null, h("th",null,"Month"), h("th",null,"Chad"), h("th",null,"Chud"))), tb));
-  }
-  function renderBanner(){
-    var b = $("#seasonBanner");
-    var now = todayYM();
-    if(now < COMP_START){
-      b.textContent = "Preseason — the 2027 comp opens " + monthName(COMP_START) + ". Click prev/next to look at test months.";
-      b.hidden = false;
-    } else {
-      b.hidden = true;
-    }
-  }
   function renderRules(){
     var a = h("div", null,
       h("h3", null, "The rules"),
       h("ol", {style:"margin:8px 0 0;padding-left:1.2em;display:flex;flex-direction:column;gap:8px"},
         h("li", null, "Points come from the grade. Font and V are shown together; half steps count (7b = 80, 7b+ = 110, 7c = 150)."),
-        h("li", null, "Tension benchmarks score as classics: +25% over the base grade."),
-        h("li", null, "Each climb counts once per climber. BoardLib's is_repeat flag means the climb was logged before — those lines show up but score 0."),
-        h("li", null, "A mirrored send of a climb you already did is worth 90%. Earliest non-mirror ascent decides, so the order you log them doesn't change the math."),
-        h("li", null, "Each calendar month gets its own Chad (top) and Chud (bottom). Ties are called jointly. The season panel adds months together from January 2027 on.")
+        h("li", null, "Tension benchmarks score as classics: +25% over the base."),
+        h("li", null, "Each (climb, angle) has two slots: mirror and non-mirror. First side you send in the comp year gets full points. The other side later gets 90%. A second send of a side you already did scores 0."),
+        h("li", null, "Same climb at different angles is a different climb — each angle has its own two slots."),
+        h("li", null, "Climbs you sent before Jan 1, 2027 don't fill a slot. Your first 2027 ascent gets full points even if you did it in 2026.")
       ));
     var tb = h("tbody");
-    GRADES.forEach(function(g){
-      tb.append(h("tr", null,
-        h("td", null, g[0]),
-        h("td", null, g[1]),
-        h("td",{class:"r"}, g[2]),
-        h("td",{class:"r"}, r1(g[2] * CLASSIC))
-      ));
-    });
+    GRADES.forEach(function(g){ tb.append(h("tr", null, h("td", null, g[0]), h("td", null, g[1]), h("td",{class:"r"}, g[2]), h("td",{class:"r"}, r1(g[2] * CLASSIC)))); });
     var b = h("div",{class:"scroll"},
       h("table", null,
-        h("thead", null, h("tr", null,
-          h("th", null, "Font"), h("th", null, "V"),
-          h("th",{class:"r"}, "Points"), h("th",{class:"r"}, "Classic")
-        )),
+        h("thead", null, h("tr", null, h("th", null, "Font"), h("th", null, "V"), h("th",{class:"r"}, "Points"), h("th",{class:"r"}, "Classic"))),
         tb));
     clear($("#rulesbody")).append(a, b);
   }
-  function renderNav(){
-    $("#mlabel").textContent = monthName(cur);
-    $("#liveFlag").hidden = (cur !== todayYM());
+  function render(){ renderNav(); renderBanner(); renderCrown(); renderYearBoard(); renderHof(); renderClimbers(); }
+
+  // ---------- Climber detail modal ----------
+  function openClimberDetail(climberName){
+    var c = climberList().find(function(x){ return x.name === climberName; });
+    if(!c) return;
+    var sb = seasonBounds();
+    var months = monthRange(sb.start, sb.end);
+    var monthStats = months.map(function(ym){
+      var s = scoreMonth(c.rows, ym);
+      var call = callsForMonth(ym);
+      return { ym: ym, total: s.total, sends: s.sends, first: s.first, hard: s.hard,
+        isChad: call.chad.some(function(x){return x.name===climberName;}),
+        isChud: call.chud.some(function(x){return x.name===climberName;}) };
+    });
+    var totalPts = monthStats.reduce(function(a,b){return a+b.total;}, 0);
+    var totalSends = monthStats.reduce(function(a,b){return a+b.sends;}, 0);
+    var totalFirst = monthStats.reduce(function(a,b){return a+b.first;}, 0);
+    var hardestEver = null;
+    monthStats.forEach(function(m){ if(m.hard && (hardestEver===null || IDX[m.hard] > IDX[hardestEver])) hardestEver = m.hard; });
+    var chadCount = monthStats.filter(function(m){return m.isChad;}).length;
+    var chudCount = monthStats.filter(function(m){return m.isChud;}).length;
+
+    $("#modalName").textContent = climberName;
+    $("#modalSub").textContent = sb.year + " season" + (sb.isComp ? "" : " · preseason test") + (c.source === "repo" ? " · from the repo" : " · local upload");
+
+    var body = clear($("#modalBody"));
+    body.append(h("div",{class:"modal-stats"},
+      stat("Points", r1(totalPts)),
+      stat("Sends", totalSends + (totalFirst !== totalSends ? " (" + totalFirst + " new)" : "")),
+      stat("Hardest", hardestEver ? gl(hardestEver) : "—"),
+      stat("👑 / 🐌", chadCount + " / " + chudCount)
+    ));
+
+    var any = monthStats.some(function(m){return m.sends > 0;});
+    if(any){
+      body.append(h("div",{class:"modal-section"}, h("h3", null, "Points by month"), renderTimeSeries(monthStats)));
+    }
+
+    var recentSends = c.rows.slice().sort(function(a,b){return (b.d+b.t).localeCompare(a.d+a.t);}).slice(0, 15);
+    if(recentSends.length){
+      var ul = h("ul", {class:"recent"});
+      recentSends.forEach(function(r){
+        var tags = [];
+        if(r.c) tags.push("Benchmark");
+        if(r.m) tags.push("Mirror");
+        if(r.r) tags.push("Repeat");
+        var sub = r.d + " · " + gl(r.g) + " · " + r.a + "°" + (tags.length ? " · " + tags.join(" · ") : "");
+        ul.append(h("li", null, h("div", null, h("div",{class:"cn"}, r.n), h("div",{class:"mm"}, sub))));
+      });
+      body.append(h("div",{class:"modal-section"}, h("h3", null, "Recent sends"), ul));
+    }
+
+    $("#modal").hidden = false;
+    document.body.style.overflow = "hidden";
+    $("#modalClose").focus();
   }
-  function render(){
-    renderNav();
-    renderBanner();
-    renderClimbers();
-    var ranked = rankedForMonth(cur);
-    renderCrown(ranked);
-    renderBoard(ranked);
-    renderSeason();
-    renderHof();
+  function stat(label, val){
+    return h("div",{class:"modal-stat"}, h("div",{class:"lab"}, label), h("div",{class:"val num"}, val));
+  }
+  function renderTimeSeries(monthStats){
+    var SVGNS = "http://www.w3.org/2000/svg";
+    var W = 640, H = 200, pad = { top: 18, right: 8, bottom: 32, left: 32 };
+    var n = monthStats.length;
+    var maxVal = Math.max.apply(null, monthStats.map(function(m){return m.total;}).concat([1]));
+    var innerW = W - pad.left - pad.right;
+    var innerH = H - pad.top - pad.bottom;
+    var step = innerW / Math.max(n, 1);
+    var barW = step * 0.65;
+    var svg = document.createElementNS(SVGNS, "svg");
+    svg.setAttribute("class","chart");
+    svg.setAttribute("viewBox","0 0 " + W + " " + H);
+    svg.setAttribute("preserveAspectRatio","none");
+    var axis = document.createElementNS(SVGNS,"line");
+    axis.setAttribute("x1", pad.left); axis.setAttribute("x2", W - pad.right);
+    axis.setAttribute("y1", H - pad.bottom); axis.setAttribute("y2", H - pad.bottom);
+    axis.setAttribute("class","axis");
+    svg.appendChild(axis);
+    monthStats.forEach(function(m, i){
+      var hval = (m.total / maxVal) * innerH;
+      var x = pad.left + i * step + (step - barW) / 2;
+      var y = H - pad.bottom - hval;
+      if(m.total > 0){
+        var rect = document.createElementNS(SVGNS, "rect");
+        rect.setAttribute("x", x); rect.setAttribute("y", y);
+        rect.setAttribute("width", barW); rect.setAttribute("height", hval);
+        rect.setAttribute("rx", 2);
+        rect.setAttribute("class", "bar" + (m.isChad ? " chad" : m.isChud ? " chud" : ""));
+        svg.appendChild(rect);
+        var valT = document.createElementNS(SVGNS, "text");
+        valT.setAttribute("x", x + barW/2); valT.setAttribute("y", y - 4);
+        valT.setAttribute("text-anchor","middle"); valT.setAttribute("class","val");
+        valT.textContent = r1(m.total);
+        svg.appendChild(valT);
+      }
+      var lab = document.createElementNS(SVGNS, "text");
+      lab.setAttribute("x", x + barW/2); lab.setAttribute("y", H - pad.bottom + 16);
+      lab.setAttribute("text-anchor","middle"); lab.setAttribute("class","label");
+      lab.textContent = new Date(Number(m.ym.slice(0,4)), Number(m.ym.slice(5,7))-1, 1).toLocaleString("en-US",{month:"short"});
+      svg.appendChild(lab);
+    });
+    return svg;
+  }
+  function closeClimberDetail(){ $("#modal").hidden = true; document.body.style.overflow = ""; }
+
+  // ---------- Pull-my-logbook form ----------
+  function setupPullForm(){
+    var btn = $("#pullBtn");
+    if(!WORKER_URL){ btn.hidden = true; return; }
+    btn.hidden = false;
+    btn.addEventListener("click", openPull);
+    $("#pullClose").addEventListener("click", closePull);
+    $("#pullBg").addEventListener("click", closePull);
+    $("#pullForm").addEventListener("submit", submitPull);
+  }
+  function openPull(){
+    $("#pullMsg").textContent = "";
+    $("#pullMsg").style.color = "";
+    $("#pullFields").disabled = false;
+    $("#pullSubmit").disabled = false;
+    $("#pullSubmit").textContent = "Pull logbook";
+    $("#pullModal").hidden = false;
+    document.body.style.overflow = "hidden";
+    $("#pullName").focus();
+  }
+  function closePull(){ $("#pullModal").hidden = true; document.body.style.overflow = ""; }
+  async function submitPull(ev){
+    ev.preventDefault();
+    var msg = $("#pullMsg");
+    var name = $("#pullName").value.trim();
+    var user = $("#pullUser").value.trim();
+    var pass = $("#pullPass").value;
+    if(!name || !user || !pass){ msg.textContent = "Fill in every field."; msg.style.color = "var(--pink)"; return; }
+    $("#pullFields").disabled = true;
+    $("#pullSubmit").textContent = "Pulling…";
+    msg.style.color = "var(--muted)";
+    msg.textContent = "Signing in to Tension and fetching your logbook. 10-30 seconds.";
+    try{
+      var res = await fetch(WORKER_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ display_name: name, username: user, password: pass }) });
+      var data = null;
+      try{ data = await res.json(); }catch(e){}
+      if(!res.ok){
+        msg.style.color = "var(--pink)";
+        msg.textContent = (data && data.error) ? data.error : ("Pull failed (HTTP " + res.status + ").");
+        $("#pullFields").disabled = false; $("#pullSubmit").textContent = "Pull logbook";
+        return;
+      }
+      msg.style.color = "var(--green)";
+      msg.textContent = "Pulled " + (data.climbs || 0) + " climbs. Reloading…";
+      $("#pullPass").value = "";
+      setTimeout(function(){ location.reload(); }, 1500);
+    }catch(e){
+      msg.style.color = "var(--pink)";
+      msg.textContent = "Couldn't reach the pull Worker: " + (e.message || e);
+      $("#pullFields").disabled = false; $("#pullSubmit").textContent = "Pull logbook";
+    }
   }
 
   // ---------- Wiring ----------
   function setupDrop(){
     var d = $("#drop");
-    ["dragenter","dragover"].forEach(function(ev){
-      d.addEventListener(ev, function(e){ e.preventDefault(); d.classList.add("hot"); });
-    });
-    ["dragleave","drop"].forEach(function(ev){
-      d.addEventListener(ev, function(e){ e.preventDefault(); d.classList.remove("hot"); });
-    });
+    ["dragenter","dragover"].forEach(function(ev){ d.addEventListener(ev, function(e){ e.preventDefault(); d.classList.add("hot"); }); });
+    ["dragleave","drop"].forEach(function(ev){ d.addEventListener(ev, function(e){ e.preventDefault(); d.classList.remove("hot"); }); });
     d.addEventListener("drop", function(e){
       var files = Array.from(e.dataTransfer.files || []).filter(function(f){ return /\.csv$/i.test(f.name); });
       if(files.length) ingestFiles(files);
@@ -690,25 +923,32 @@ details.panel[open]>summary{margin-bottom:12px}
         state.localClimbers = {}; save(); render();
         delete $("#resetBtn").dataset.sure;
         $("#resetBtn").textContent = "Clear local";
-        say("Local climbers cleared. (Repo climbers stay.)", "ok");
+        say("Local climbers cleared. Repo climbers stay.", "ok");
       }else{
         $("#resetBtn").dataset.sure = "1";
         $("#resetBtn").textContent = "Really clear?";
-        setTimeout(function(){
-          delete $("#resetBtn").dataset.sure;
-          $("#resetBtn").textContent = "Clear local";
-        }, 3000);
+        setTimeout(function(){ delete $("#resetBtn").dataset.sure; $("#resetBtn").textContent = "Clear local"; }, 3000);
       }
     });
   }
 
-  // ---------- Boot ----------
   setupDrop();
   setupNav();
   setupBackups();
+  setupPullForm();
   renderRules();
   render();
   loadManifest();
+
+  // Modal wiring
+  $("#modalClose").addEventListener("click", closeClimberDetail);
+  $("#modalBg").addEventListener("click", closeClimberDetail);
+  document.addEventListener("keydown", function(e){
+    if(e.key === "Escape"){
+      if(!$("#modal").hidden) closeClimberDetail();
+      if(!$("#pullModal").hidden) closePull();
+    }
+  });
 })();
 </script>
 </body>

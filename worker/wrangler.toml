@@ -1,0 +1,31 @@
+# Cloudflare Worker config for the Tension comp pull proxy.
+#
+# AFTER you edit this file:
+#   wrangler deploy
+# prints the Worker's URL. Paste that URL into index.html where the comment
+# says to.
+
+name = "tension-pull"
+main = "src/worker.js"
+compatibility_date = "2024-12-01"
+
+# D1 is Cloudflare's hosted SQLite. We use it to look up climb names and
+# grades (the Tension climb catalog). Create it once with:
+#   wrangler d1 create tension-catalog
+# Then copy the UUID it prints into database_id below.
+[[d1_databases]]
+binding = "CATALOG"
+database_name = "tension-catalog"
+database_id = "406f6d2c-d159-4823-95b9-eccb8a216973"
+
+# Environment variables set here are NOT secrets — change these three to
+# match your GitHub repo and your Pages site.
+[vars]
+GH_OWNER = "tb2-ragebaiter"
+GH_REPO = "tension-comp-2"
+ALLOWED_ORIGIN = "https://tb2-ragebaiter.github.io"
+
+# Secrets (set these one at a time with `wrangler secret put <NAME>`):
+#   GH_TOKEN        a GitHub fine-grained personal access token with
+#                   Contents: Read and Write permission on the comp repo.
+#                   Get one at https://github.com/settings/personal-access-tokens
