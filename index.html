@@ -231,11 +231,7 @@ details.panel[open]>summary{margin-bottom:12px}
 
   <details class="panel">
     <summary>Manage climbers</summary>
-    <p class="hint" style="margin-top:12px">Drop one BoardLib CSV per climber, or push CSVs to <code>data/</code> in the repo and the site reads them automatically. Local drops only live in this browser.</p>
-    <div class="drop" id="drop">
-      <p>Drag CSVs here, or <label class="browse" for="file">browse files<input type="file" id="file" accept=".csv" multiple hidden></label>.</p>
-      <p style="font-size:.85rem;margin:0">Needs a BoardLib Tension export.</p>
-    </div>
+    <p class="hint" style="margin-top:12px">Climbers join with the <strong>Pull my logbook</strong> form on the home page. Admins can remove a climber with the ✕ after unlocking.</p>
     <ul class="climbers" id="climbers"></ul>
     <p id="msg" role="status"></p>
     <div class="foot">
@@ -878,6 +874,7 @@ details.panel[open]>summary{margin-bottom:12px}
   // ---------- Wiring ----------
   function setupDrop(){
     var d = $("#drop");
+    if(!d) return;
     ["dragenter","dragover"].forEach(function(ev){ d.addEventListener(ev, function(e){ e.preventDefault(); d.classList.add("hot"); }); });
     ["dragleave","drop"].forEach(function(ev){ d.addEventListener(ev, function(e){ e.preventDefault(); d.classList.remove("hot"); }); });
     d.addEventListener("drop", function(e){
