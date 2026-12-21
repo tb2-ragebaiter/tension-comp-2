@@ -12,6 +12,10 @@
     {
       "name": "Holden",
       "file": "holdencaulfield_sends.csv"
+    },
+    {
+      "name": "Parker",
+      "file": "pmoney_sends.csv"
     }
   ]
 }
