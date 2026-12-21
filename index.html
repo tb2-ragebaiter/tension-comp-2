@@ -242,6 +242,7 @@ details.panel[open]>summary{margin-bottom:12px}
       <button class="ghost" id="exportBtn" type="button">Export backup</button>
       <button class="ghost" id="importBtn" type="button">Import backup</button>
       <input type="file" id="importFile" accept=".json" hidden>
+      <button class="ghost" id="adminUnlock" type="button">Admin unlock</button>
       <button class="ghost danger" id="resetBtn" type="button">Clear local</button>
     </div>
   </details>
@@ -689,8 +690,10 @@ details.panel[open]>summary{margin-bottom:12px}
       }});
       var meta = h("span",{class:"meta"}, c.rows.length + " sends");
       var src = h("span",{class:"src " + (isRepo?"repo":"")}, isRepo ? "repo" : "local");
-      var x = h("button",{class:"x", type:"button", title:isRepo?"From the repo's data/ folder":"Remove", disabled:isRepo?true:false, onclick:function(){
-        delete state.localClimbers[key]; save(); render();
+      var canDelete = isRepo ? isAdmin() : true;
+      var x = h("button",{class:"x", type:"button", title:isRepo?(isAdmin()?"Delete from the repo (admin)":"Admin unlock to delete"):"Remove", disabled:canDelete?false:true, onclick:function(){
+        if(isRepo){ adminDeleteClimber(c); }
+        else { delete state.localClimbers[key]; save(); render(); }
       }},"✕");
       ul.append(h("li", null, input, meta, src, x));
     });
@@ -932,10 +935,65 @@ details.panel[open]>summary{margin-bottom:12px}
     });
   }
 
+    // ---------- Admin mode ----------
+  function isAdmin(){
+    try { return !!sessionStorage.getItem("tbcomp-admin"); } catch(e) { return false; }
+  }
+  function setAdmin(secret){
+    try { sessionStorage.setItem("tbcomp-admin", secret); } catch(e) {}
+  }
+  function clearAdmin(){
+    try { sessionStorage.removeItem("tbcomp-admin"); } catch(e) {}
+  }
+  function setupAdmin(){
+    var btn = $("#adminUnlock");
+    btn.textContent = isAdmin() ? "Admin lock" : "Admin unlock";
+    btn.addEventListener("click", function(){
+      if(isAdmin()){ clearAdmin(); btn.textContent = "Admin unlock"; say("Admin mode off.", ""); render(); return; }
+      var secret = prompt("Admin password:");
+      if(!secret) return;
+      setAdmin(secret);
+      btn.textContent = "Admin lock";
+      say("Admin mode on. ✕ buttons now work on repo climbers.", "ok");
+      render();
+    });
+  }
+  function slugify(s){
+    return String(s||"").toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_+|_+$/g,"") || "climber";
+  }
+  async function adminDeleteClimber(c){
+    if(!isAdmin()){ say("Admin unlock first.", "err"); return; }
+    var sure = confirm("Delete " + c.name + " from the comp? This removes their CSV from the repo.");
+    if(!sure) return;
+    // Derive slug from the filename if we have it, else from the name.
+    var slug = c.file ? c.file.replace(/_sends\.csv$/i,"") : slugify(c.name);
+    var secret;
+    try { secret = sessionStorage.getItem("tbcomp-admin"); } catch(e) { secret = ""; }
+    say("Deleting " + c.name + "…", "");
+    try {
+      var res = await fetch(WORKER_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete", admin_secret: secret, slug: slug }),
+      });
+      var data = null; try { data = await res.json(); } catch(e) {}
+      if(!res.ok){
+        if(res.status === 401){ clearAdmin(); $("#adminUnlock").textContent = "Admin unlock"; }
+        say((data && data.error) ? data.error : ("Delete failed (HTTP " + res.status + ")."), "err");
+        return;
+      }
+      say(c.name + " removed. Reloading…", "ok");
+      setTimeout(function(){ location.reload(); }, 1200);
+    } catch(e){
+      say("Couldn't reach the Worker: " + (e.message || e), "err");
+    }
+  }
+
   setupDrop();
   setupNav();
   setupBackups();
   setupPullForm();
+  setupAdmin();
   renderRules();
   render();
   loadManifest();

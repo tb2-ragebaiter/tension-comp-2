@@ -1,19 +1,25 @@
 // Tension comp pull proxy — Cloudflare Worker.
 //
-// POST {username, password, display_name} to this Worker's URL. It signs in
-// to Tension Board 2, pulls the climber's logbook, formats it as the same
-// BoardLib-style CSV the site expects, and commits the result to
-// data/<slug>_sends.csv in the GitHub repo. It also adds the climber to
-// data/manifest.json if they are new.
+// Two actions, both via POST with JSON body:
 //
-// Nothing about the credentials is stored anywhere — they live in memory for
-// one request. GitHub writes use the token this Worker was configured with,
-// not the climber's identity, so no git credentials cross the wire either.
+// action: "pull" (default) — {username, password, display_name}
+//   Signs in to Tension, fetches the climber's logbook, formats BoardLib-
+//   style CSV, commits it to data/<slug>_sends.csv, adds the climber to
+//   manifest.json if new.
+//
+// action: "delete" — {admin_secret, slug}
+//   Admin-only. Deletes data/<slug>_sends.csv and removes the matching
+//   entry from manifest.json. Rejects without the matching ADMIN_SECRET.
+//
+// Credentials for Tension never persist anywhere — they live in memory
+// for one request. GitHub writes use the Worker's own token, not any
+// climber identity.
 
 const TENSION_HOST = "https://tensionboardapp2.com";
 const USER_AGENT = "Kilter%20Board/202 CFNetwork/1568.100.1 Darwin/24.0.0";
 const SYNC_START = "1970-01-01 00:00:00.000000";
 const MAX_SYNC_PAGES = 30;
+const BATCH = 50; // D1 bind-parameter limit is tight, so keep IN-list batches small.
 
 export default {
   async fetch(request, env) {
@@ -25,42 +31,60 @@ export default {
     try { body = await request.json(); }
     catch { return json({ error: "Expected JSON body" }, 400, cors); }
 
-    const username = (body.username || "").trim();
-    const password = body.password || "";
-    const display_name = (body.display_name || "").trim();
-    if (!username || !password || !display_name) {
-      return json({ error: "Need username, password, and display_name" }, 400, cors);
-    }
+    const action = body.action || "pull";
 
     try {
-      // 1) Sign in to Tension.
-      const session = await auroraLogin(username, password);
-
-      // 2) Pull all ascents.
-      const ascents = await auroraSyncAscents(session.token);
-
-      // 3) Resolve climb names + grades from the D1 catalog, then format CSV.
-      const csv = await buildCSV(env.CATALOG, ascents);
-
-      // 4) Commit to GitHub.
-      const slug = slugify(username);
-      const filename = `${slug}_sends.csv`;
-      await githubWriteFile(env, `data/${filename}`, csv, `Logbook pull: ${display_name}`);
-
-      // 5) Ensure the climber is in manifest.json.
-      const manifestChanged = await ensureManifestEntry(env, display_name, filename);
-
-      return json({
-        status: "ok",
-        climbs: ascents.length,
-        file: `data/${filename}`,
-        manifest_updated: manifestChanged,
-      }, 200, cors);
+      if (action === "pull") return await handlePull(env, body, cors);
+      if (action === "delete") return await handleDelete(env, body, cors);
+      return json({ error: `Unknown action: ${action}` }, 400, cors);
     } catch (err) {
       return json({ error: err.message || String(err) }, err.status || 500, cors);
     }
   },
 };
+
+// ---------- actions ----------
+
+async function handlePull(env, body, cors) {
+  const username = (body.username || "").trim();
+  const password = body.password || "";
+  const display_name = (body.display_name || "").trim();
+  if (!username || !password || !display_name) {
+    return json({ error: "Need username, password, and display_name" }, 400, cors);
+  }
+  const session = await auroraLogin(username, password);
+  const ascents = await auroraSyncAscents(session.token);
+  const csv = await buildCSV(env.CATALOG, ascents);
+  const slug = slugify(username);
+  const filename = `${slug}_sends.csv`;
+  await githubWriteFile(env, `data/${filename}`, csv, `Logbook pull: ${display_name}`);
+  const manifestChanged = await ensureManifestEntry(env, display_name, filename);
+  return json({
+    status: "ok",
+    climbs: ascents.length,
+    file: `data/${filename}`,
+    manifest_updated: manifestChanged,
+  }, 200, cors);
+}
+
+async function handleDelete(env, body, cors) {
+  const secret = body.admin_secret || "";
+  if (!env.ADMIN_SECRET || secret !== env.ADMIN_SECRET) {
+    return json({ error: "Not authorized" }, 401, cors);
+  }
+  const slug = String(body.slug || "").trim();
+  if (!slug || !/^[a-z0-9_\-]+$/i.test(slug)) {
+    return json({ error: "Need a valid slug" }, 400, cors);
+  }
+  const filename = `${slug}_sends.csv`;
+  const deletedFile = await githubDeleteFile(env, `data/${filename}`, `Remove ${slug}'s CSV`);
+  const manifestChanged = await removeManifestEntry(env, filename);
+  return json({
+    status: "ok",
+    deleted_file: deletedFile,
+    manifest_updated: manifestChanged,
+  }, 200, cors);
+}
 
 // ---------- Aurora (Tension) API ----------
 
@@ -119,13 +143,9 @@ async function auroraSyncAscents(token) {
 // ---------- CSV ----------
 
 async function buildCSV(catalog, ascents) {
-  // Filter to listed, scorable ascents.
   const listed = ascents.filter(a => a.is_listed !== false);
   if (!listed.length) return headerLine();
 
-  // Resolve climb names and grades from the D1 catalog. We batch the lookups
-  // by unique climb_uuid + (climb_uuid, angle) so a logbook with 500 sends
-  // produces only two queries — subrequest budget stays tiny.
   const climbUuids = Array.from(new Set(listed.map(a => a.climb_uuid)));
   const names = await catalogClimbNames(catalog, climbUuids);
 
@@ -134,8 +154,6 @@ async function buildCSV(catalog, ascents) {
 
   const grades = await catalogDifficultyGrades(catalog);
 
-  // Shape rows like BoardLib's logbook CSV. The site only reads a subset of
-  // these columns; we still emit all of them for compatibility.
   const rows = listed.map(a => {
     const name = names.get(a.climb_uuid) || "";
     const key = `${a.climb_uuid}|${a.angle}`;
@@ -160,8 +178,6 @@ async function buildCSV(catalog, ascents) {
       comment: (a.comment || "").replace(/[\r\n]+/g, " "),
     };
   });
-  // Sort oldest first and compute sessions_count, tries_total, is_repeat
-  // per (climb_name, is_mirror, angle) — same shape BoardLib emits.
   rows.sort((x, y) => (x.date + x.climb_name).localeCompare(y.date + y.climb_name));
   const groups = new Map();
   for (const r of rows) {
@@ -201,8 +217,7 @@ function csvCell(v) {
 async function catalogClimbNames(db, uuids) {
   const m = new Map();
   if (!uuids.length) return m;
-  const batches = chunk(uuids, 100);
-  for (const batch of batches) {
+  for (const batch of chunk(uuids, BATCH)) {
     const placeholders = batch.map(() => "?").join(",");
     const stmt = db.prepare(`SELECT uuid, name FROM climbs WHERE uuid IN (${placeholders})`).bind(...batch);
     const { results } = await stmt.all();
@@ -213,7 +228,6 @@ async function catalogClimbNames(db, uuids) {
 async function catalogClimbStats(db, anglePairs) {
   const m = new Map();
   if (!anglePairs.length) return m;
-  // Split into separate IN lists of climb_uuid grouped by angle.
   const byAngle = new Map();
   for (const p of anglePairs) {
     const [uuid, angle] = p.split("|");
@@ -221,7 +235,7 @@ async function catalogClimbStats(db, anglePairs) {
     byAngle.get(angle).push(uuid);
   }
   for (const [angle, uuids] of byAngle.entries()) {
-    for (const batch of chunk(uuids, 100)) {
+    for (const batch of chunk(uuids, BATCH - 1)) {
       const placeholders = batch.map(() => "?").join(",");
       const stmt = db.prepare(
         `SELECT climb_uuid, angle, display_difficulty, benchmark_difficulty
@@ -264,8 +278,7 @@ async function githubWriteFile(env, path, content, message) {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        message,
-        content: encoded,
+        message, content: encoded,
         sha: existing ? existing.sha : undefined,
         branch: "main",
       }),
@@ -294,6 +307,34 @@ async function githubGetFile(env, path) {
   return res.json();
 }
 
+async function githubDeleteFile(env, path, message) {
+  const existing = await githubGetFile(env, path);
+  if (!existing) return false; // Nothing to delete.
+  const res = await fetch(
+    `https://api.github.com/repos/${env.GH_OWNER}/${env.GH_REPO}/contents/${encodeURIComponent(path)}`,
+    {
+      method: "DELETE",
+      headers: {
+        "Authorization": `Bearer ${env.GH_TOKEN}`,
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "tension-comp-pull-worker",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        message: message || `Delete ${path}`,
+        sha: existing.sha,
+        branch: "main",
+      }),
+    }
+  );
+  if (!res.ok && res.status !== 404) {
+    const text = await res.text();
+    throw new Error(`GitHub delete failed: HTTP ${res.status} ${text.slice(0, 200)}`);
+  }
+  return true;
+}
+
 async function ensureManifestEntry(env, displayName, filename) {
   const existing = await githubGetFile(env, "data/manifest.json");
   let manifest = { climbers: [] };
@@ -306,7 +347,6 @@ async function ensureManifestEntry(env, displayName, filename) {
   }
   const already = manifest.climbers.some(c => c && (c.file === filename || (c.name || "").toLowerCase() === displayName.toLowerCase()));
   if (already) {
-    // Update filename if the name matched but file differs, and update displayed name.
     manifest.climbers = manifest.climbers.map(c =>
       c && (c.name || "").toLowerCase() === displayName.toLowerCase()
         ? { name: displayName, file: filename }
@@ -316,10 +356,26 @@ async function ensureManifestEntry(env, displayName, filename) {
     manifest.climbers.push({ name: displayName, file: filename });
   }
   const serialized = JSON.stringify(manifest, null, 2) + "\n";
-  // Only write if content changed, to avoid empty commits.
   const encoded = base64encode(new TextEncoder().encode(serialized));
   if (existing && existing.content && existing.content.replace(/\n/g, "") === encoded) return false;
   await githubWriteFile(env, "data/manifest.json", serialized, `Register climber ${displayName}`);
+  return true;
+}
+
+async function removeManifestEntry(env, filename) {
+  const existing = await githubGetFile(env, "data/manifest.json");
+  if (!existing || !existing.content) return false;
+  let manifest;
+  try {
+    const text = new TextDecoder().decode(base64decode(existing.content.replace(/\n/g, "")));
+    manifest = JSON.parse(text);
+  } catch { return false; }
+  if (!Array.isArray(manifest.climbers)) return false;
+  const before = manifest.climbers.length;
+  manifest.climbers = manifest.climbers.filter(c => c && c.file !== filename);
+  if (manifest.climbers.length === before) return false;
+  const serialized = JSON.stringify(manifest, null, 2) + "\n";
+  await githubWriteFile(env, "data/manifest.json", serialized, `Remove ${filename} from manifest`);
   return true;
 }
 
@@ -329,10 +385,7 @@ function slugify(s) {
   return String(s).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "climber";
 }
 function json(body, status = 200, headers = {}) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json", ...headers },
-  });
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
 }
 function corsHeaders(origin) {
   return {
@@ -342,14 +395,5 @@ function corsHeaders(origin) {
     "Access-Control-Max-Age": "86400",
   };
 }
-function base64encode(bytes) {
-  let bin = "";
-  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-  return btoa(bin);
-}
-function base64decode(s) {
-  const bin = atob(s);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-}
+function base64encode(bytes) { let bin = ""; for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]); return btoa(bin); }
+function base64decode(s) { const bin = atob(s); const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; }
