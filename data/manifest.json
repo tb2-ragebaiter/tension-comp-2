@@ -12,6 +12,10 @@
     {
       "name": "Lord Beemo",
       "file": "sloan13_sends.csv"
+    },
+    {
+      "name": "Holden",
+      "file": "holden_sends.csv"
     }
   ]
 }
