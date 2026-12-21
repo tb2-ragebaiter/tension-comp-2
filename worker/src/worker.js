@@ -7,6 +7,7 @@
 //   style CSV, commits it to data/<slug>_sends.csv, adds the climber to
 //   manifest.json if new.
 //
+// action: "change_password" — {admin_secret, new_secret}
 // action: "delete" — {admin_secret, slug}
 //   Admin-only. Deletes data/<slug>_sends.csv and removes the matching
 //   entry from manifest.json. Rejects without the matching ADMIN_SECRET.
@@ -36,6 +37,7 @@ export default {
     try {
       if (action === "pull") return await handlePull(env, body, cors);
       if (action === "delete") return await handleDelete(env, body, cors);
+      if (action === "change_password") return await handleChangePassword(env, body, cors);
       return json({ error: `Unknown action: ${action}` }, 400, cors);
     } catch (err) {
       return json({ error: err.message || String(err) }, err.status || 500, cors);
@@ -69,7 +71,7 @@ async function handlePull(env, body, cors) {
 
 async function handleDelete(env, body, cors) {
   const secret = body.admin_secret || "";
-  if (!env.ADMIN_SECRET || secret !== env.ADMIN_SECRET) {
+  if (!(await adminOk(env, secret))) {
     return json({ error: "Not authorized" }, 401, cors);
   }
   const slug = String(body.slug || "").trim();
@@ -84,6 +86,56 @@ async function handleDelete(env, body, cors) {
     deleted_file: deletedFile,
     manifest_updated: manifestChanged,
   }, 200, cors);
+}
+
+// ---------- Admin password ----------
+// The password set with `wrangler secret put ADMIN_SECRET` is the starting
+// password. Once changed from the site, a salted hash is kept in D1 and takes
+// over (the original secret stops working).
+// Recovery if forgotten:
+//   wrangler d1 execute tension-catalog --remote --command "DROP TABLE admin_auth"
+// then the ADMIN_SECRET from `wrangler secret put` works again.
+
+async function sha256Hex(str) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function safeEqual(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+async function adminOk(env, secret) {
+  secret = String(secret || "");
+  if (!secret) return false;
+  let row = null;
+  try {
+    row = await env.CATALOG.prepare("SELECT salt, hash FROM admin_auth WHERE id = 1").first();
+  } catch (e) {
+    row = null; // table not created yet
+  }
+  if (row) return safeEqual(await sha256Hex(row.salt + secret), row.hash);
+  return !!env.ADMIN_SECRET && safeEqual(secret, env.ADMIN_SECRET);
+}
+
+async function handleChangePassword(env, body, cors) {
+  if (!(await adminOk(env, body.admin_secret))) {
+    return json({ error: "Not authorized" }, 401, cors);
+  }
+  const next = String(body.new_secret || "");
+  if (next.length < 8) return json({ error: "New password must be at least 8 characters." }, 400, cors);
+  await env.CATALOG.prepare(
+    "CREATE TABLE IF NOT EXISTS admin_auth (id INTEGER PRIMARY KEY, salt TEXT NOT NULL, hash TEXT NOT NULL)"
+  ).run();
+  const salt = crypto.randomUUID();
+  const hash = await sha256Hex(salt + next);
+  await env.CATALOG.prepare(
+    "INSERT INTO admin_auth (id, salt, hash) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET salt = excluded.salt, hash = excluded.hash"
+  ).bind(salt, hash).run();
+  return json({ status: "ok" }, 200, cors);
 }
 
 // ---------- Aurora (Tension) API ----------

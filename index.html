@@ -243,6 +243,7 @@ details.panel[open]>summary{margin-bottom:12px}
       <button class="ghost" id="importBtn" type="button">Import backup</button>
       <input type="file" id="importFile" accept=".json" hidden>
       <button class="ghost" id="adminUnlock" type="button">Admin unlock</button>
+      <button class="ghost" id="adminChangePw" type="button">Change admin password</button>
       <button class="ghost danger" id="resetBtn" type="button">Clear local</button>
     </div>
   </details>
@@ -958,6 +959,35 @@ details.panel[open]>summary{margin-bottom:12px}
       render();
     });
   }
+  function setupChangePw(){
+    $("#adminChangePw").addEventListener("click", async function(){
+      if(!isAdmin()){ say("Admin unlock first.", "err"); return; }
+      var next = prompt("New admin password (8+ characters):");
+      if(!next) return;
+      if(next.length < 8){ say("New password must be at least 8 characters.", "err"); return; }
+      var again = prompt("Type the new password again:");
+      if(again !== next){ say("Passwords did not match. Nothing changed.", "err"); return; }
+      var secret; try { secret = sessionStorage.getItem("tbcomp-admin"); } catch(e) { secret = ""; }
+      say("Changing password…", "");
+      try {
+        var res = await fetch(WORKER_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "change_password", admin_secret: secret, new_secret: next }),
+        });
+        var data = null; try { data = await res.json(); } catch(e) {}
+        if(!res.ok){
+          if(res.status === 401){ clearAdmin(); $("#adminUnlock").textContent = "Admin unlock"; }
+          say((data && data.error) ? data.error : ("Change failed (HTTP " + res.status + ")."), "err");
+          return;
+        }
+        setAdmin(next);
+        say("Admin password changed.", "ok");
+      } catch(e){
+        say("Couldn't reach the Worker: " + (e.message || e), "err");
+      }
+    });
+  }
   function slugify(s){
     return String(s||"").toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_+|_+$/g,"") || "climber";
   }
@@ -994,6 +1024,7 @@ details.panel[open]>summary{margin-bottom:12px}
   setupBackups();
   setupPullForm();
   setupAdmin();
+  setupChangePw();
   renderRules();
   render();
   loadManifest();
